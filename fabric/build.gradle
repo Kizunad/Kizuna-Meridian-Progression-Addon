@@ -15,6 +15,8 @@ dependencies {
     // /meridian 指令统一注册点（Framework 的 Fabric 模组 meridian_framework），组合 Framework 时自动替换为源码工程。
     compileOnly 'dev.kizuna.meridian:fabric'
     compileOnly 'dev.kizuna.meridian.human:fabric'
+    // 出身是硬依赖：标配卷轴的老存档补发听出身模组的 READY 事件（写法同剧情仓）。
+    compileOnly('dev.kizuna.meridian.origin:fabric') { transitive = false }
     // Items 是必需宿主库，没有独立模组 ID；安装产物内嵌一次。
     include 'dev.kizuna.meridian.items:kizuna-meridian-items-addon'
     implementation project(':server')
@@ -42,6 +44,11 @@ sourceSets {
         compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
         runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output
     }
+}
+dependencies {
+    // 登录假玩家与记录连接的夹具来自功法库的 testFixtures，按已构建的文件取（与出身仓同一写法）。
+    gametestImplementation files(kizunaWorkspace.artifact('technique', 'fabric', false).path
+            .replace('.jar', '-test-fixtures.jar'))
 }
 loom {
     mods { meridian_progression_test { sourceSet sourceSets.gametest } }

@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:advancement_reward",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [{"type": "minecraft:item", "name": "meridian_progression:inner_vision_scroll"}]
+    },
+    {
+      "rolls": 1,
+      "entries": [{"type": "minecraft:item", "name": "meridian_progression:gathering_scroll"}]
+    }
+  ]
+}

@@ -12,6 +12,7 @@ import dev.kizuna.meridian.fabric.MeridianCommands;
 import dev.kizuna.meridian.human.fabric.HumanProgressionHost;
 import dev.kizuna.meridian.human.protocol.ProgressionStore;
 import dev.kizuna.meridian.progression.ProgressionProtocol;
+import dev.kizuna.meridian.progression.pb.ProgressionMessages.PlayerProgress;
 import dev.kizuna.meridian.progression.pb.ProgressionMessages.ProgressionEvent;
 import dev.kizuna.meridian.progression.pb.ProgressionMessages.ReadingIntent;
 import dev.kizuna.meridian.progression.pb.ProgressionMessages.ReadingOutcome;
@@ -35,6 +36,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -50,6 +52,7 @@ public final class ProgressionFabric implements ModInitializer, FabricServerModu
         // 先注册真实内容，再把命令与连接生命周期接到同一权威阅读服务。
         ProgressionItems.register();
         ScrollAcquisition.registerLoot();
+        StarterScrolls.register();
         ServerLifecycleEvents.SERVER_STOPPED.register(RUNTIMES::remove);
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             var runtime = RUNTIMES.get(server);
@@ -131,6 +134,15 @@ public final class ProgressionFabric implements ModInitializer, FabricServerModu
             throw new IllegalStateException("进度操作必须在服务器主线程执行");
         }
         return RUNTIMES.computeIfAbsent(server, ignored -> new Runtime());
+    }
+
+    /** 这名玩家身体上的残卷进度；身体进度宿主还没接线或读不到时为空。只在服务器主线程调用。 */
+    static Optional<PlayerProgress> progress(ServerPlayer player) {
+        try {
+            return Optional.of(runtime(player.level().getServer()).service.progress(player.getUUID()));
+        } catch (IllegalStateException | NullPointerException unavailable) {
+            return Optional.empty();
+        }
     }
 
     /** Human 在 SERVER_STARTING 的主线程安装身体进度适配器；可早于模块登记。 */

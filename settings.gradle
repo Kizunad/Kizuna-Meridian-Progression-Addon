@@ -28,3 +28,9 @@ kizunaWorkspace.includeSource('human', [
         client: 'dev.kizuna.meridian.human:client',
         fabric: 'dev.kizuna.meridian.human:fabric'
 ])
+// 出身是硬依赖（标配卷轴的进度触发器与老存档补发）；键与剧情仓的登记一致。
+kizunaWorkspace.includeSource('origin', [
+        fabric: 'dev.kizuna.meridian.origin:fabric',
+        server: 'dev.kizuna.meridian.origin:server',
+        shared: 'dev.kizuna.meridian.origin:shared'
+])
