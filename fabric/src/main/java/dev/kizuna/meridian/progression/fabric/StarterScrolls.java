@@ -39,8 +39,8 @@ final class StarterScrolls {
             return;
         }
         var read = ProgressionFabric.progress(player);
-        if (read.isEmpty() || read.get().getInnerVisionScrollRead() && read.get().getGatheringScrollRead()) {
-            // 读不到身体进度时这次不补，下次进服再看；两卷都读过就不发。
+        if (read.getInnerVisionScrollRead() && read.getGatheringScrollRead()) {
+            // 两卷都读过就不发。出身读到身体以后才通知，这时身体进度一定读得到。
             return;
         }
         for (String criterion : progress.getRemainingCriteria()) {

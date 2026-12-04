@@ -9,6 +9,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -125,6 +127,26 @@ public final class ProgressionStarterScrollsGameTest {
         }));
     }
 
+    @GameTest(maxTicks = TIMEOUT)
+    public void progressReadOffTheServerThreadFailsLoudly(GameTestHelper context) {
+        // 读进度的前提（主线程、宿主已接线、宿主给出进度）不成立是接线错误：明确报错，不当成「这次读不到」。
+        var id = UUID.randomUUID();
+        login(context, id, fixture -> {
+            var offThread = CompletableFuture.supplyAsync(() -> ProgressionFabric.progress(fixture.player));
+            try {
+                offThread.join();
+            } catch (CompletionException expected) {
+                context.assertTrue(expected.getCause() instanceof IllegalStateException,
+                        "非主线程读进度报错的类型不对：" + expected.getCause());
+                fixture.close();
+                context.succeed();
+                return;
+            }
+            fixture.close();
+            throw context.assertionException(Component.literal("非主线程读进度没有报错，接线错误被吞掉了"));
+        });
+    }
+
     /** 造一个老存档：选定出身，再撤掉标配进度、清空背包，按需把全部残卷记成读过，下线。 */
     private static void oldSave(GameTestHelper context, UUID id, boolean bothRead, Runnable next) {
         login(context, id, first -> {
@@ -138,7 +160,7 @@ public final class ProgressionStarterScrollsGameTest {
             context.assertTrue(!done(context, player), "撤不掉标配进度");
             if (bothRead) {
                 command(context, "meridian progression unlock " + player.getScoreboardName());
-                var read = ProgressionFabric.progress(player).orElseThrow();
+                var read = ProgressionFabric.progress(player);
                 context.assertTrue(read.getInnerVisionScrollRead() && read.getGatheringScrollRead(), "解锁没写进身体");
             }
             first.close();

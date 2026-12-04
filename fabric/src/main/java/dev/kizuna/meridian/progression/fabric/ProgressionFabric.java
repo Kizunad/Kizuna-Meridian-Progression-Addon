@@ -36,7 +36,6 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -136,13 +135,9 @@ public final class ProgressionFabric implements ModInitializer, FabricServerModu
         return RUNTIMES.computeIfAbsent(server, ignored -> new Runtime());
     }
 
-    /** 这名玩家身体上的残卷进度；身体进度宿主还没接线或读不到时为空。只在服务器主线程调用。 */
-    static Optional<PlayerProgress> progress(ServerPlayer player) {
-        try {
-            return Optional.of(runtime(player.level().getServer()).service.progress(player.getUUID()));
-        } catch (IllegalStateException | NullPointerException unavailable) {
-            return Optional.empty();
-        }
+    /** 这名玩家身体上的残卷进度。只在服务器主线程调用；宿主没接线、不在主线程、宿主没给出进度都是接线错误，直接报错。 */
+    static PlayerProgress progress(ServerPlayer player) {
+        return runtime(player.level().getServer()).service.progress(player.getUUID());
     }
 
     /** Human 在 SERVER_STARTING 的主线程安装身体进度适配器；可早于模块登记。 */
