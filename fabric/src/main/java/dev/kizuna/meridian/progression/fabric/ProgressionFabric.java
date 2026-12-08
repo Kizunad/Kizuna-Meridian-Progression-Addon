@@ -41,6 +41,8 @@ import java.util.UUID;
 
 /** 物品和协议的服务端宿主；身体保存与修炼拦截由协作清单中的必需接线完成。 */
 public final class ProgressionFabric implements ModInitializer, FabricServerModule, HumanProgressionHost {
+    /** 打开修炼页的按键，登记在库存界面框架里；提示只引用键名，显示玩家实际绑定的键。 */
+    private static final String WORKSPACE_KEY = "key.kizuna_inventory_ui.workspace";
     private static final Map<MinecraftServer, Runtime> RUNTIMES = new IdentityHashMap<>();
     private static final int OP_PERMISSION_LEVEL = 2;
 
@@ -156,6 +158,39 @@ public final class ProgressionFabric implements ModInitializer, FabricServerModu
         }
     }
 
+    /** 右键读卷首次解锁后往聊天栏发的提示；只在服务器主线程调用。 */
+    static void announceUnlocked(ServerPlayer player, ScrollKind scroll) {
+        // 内观要和札记一起读过才开检视；先读内观的只说记下了、还缺札记，不报「已解锁」（走查 D2）。
+        boolean notesRead = runtime(player.level().getServer()).service.progress(player.getUUID()).getQiNotesRead();
+        String message = switch (scroll) {
+            case QI_NOTES -> "unlocked";
+            case GATHERING -> "gathering_unlocked";
+            case MIDDLE_JIAO -> "middle_jiao_unlocked";
+            case INNER_VISION -> notesRead ? "inner_vision_unlocked" : "inner_vision_pending";
+            case TRUE_QI -> "true_qi_read";
+            default -> throw new IllegalStateException("解锁结果缺少残卷类型");
+        };
+        // 修炼页的键登记在库存界面框架里，提示里显示玩家实际绑定的键，不写死。
+        Component text = scroll == ScrollKind.QI_NOTES
+                ? Component.translatable("message.meridian_progression." + message, Component.keybind(WORKSPACE_KEY))
+                : Component.translatable("message.meridian_progression." + message);
+        player.sendSystemMessage(text);
+    }
+
+    /**
+     * 照右键的解锁和提示读一卷，但不开阅读画面。只给 GameTest 用：测试玩家没有模块握手，右键只会得到「等待连接」。
+     */
+    static ReadingResult readWithoutScreen(ServerPlayer player, ScrollKind scroll) {
+        var service = runtime(player.level().getServer()).service;
+        String connection = "gametest:" + player.getUUID();
+        var open = service.open(player.getUUID(), connection, scroll);
+        service.forget(player.getUUID(), connection);
+        if (open.result() == ReadingResult.UNLOCKED) {
+            announceUnlocked(player, scroll);
+        }
+        return open.result();
+    }
+
     /** 供人体主动修炼入口校验；OP 原有调试入口无需调用。 */
     public static boolean canCultivate(ServerPlayer player) {
         return runtime(player.level().getServer()).service.progress(player.getUUID()).getQiNotesRead();
@@ -213,16 +248,7 @@ public final class ProgressionFabric implements ModInitializer, FabricServerModu
             synchronize();
             send(ProgressionEvent.newBuilder().setOpen(open.message()).build());
             if (open.result() == ReadingResult.UNLOCKED) {
-                String message = switch (scroll) {
-                    case QI_NOTES -> "unlocked";
-                    case GATHERING -> "gathering_unlocked";
-                    case MIDDLE_JIAO -> "middle_jiao_unlocked";
-                    case INNER_VISION -> "inner_vision_unlocked";
-                    case TRUE_QI -> "true_qi_read";
-                    default -> throw new IllegalStateException("解锁结果缺少残卷类型");
-                };
-                player.sendSystemMessage(Component.translatable("message.meridian_progression." + message),
-                        scroll == ScrollKind.INNER_VISION /* overlay */);
+                announceUnlocked(player, scroll);
             }
         }
 

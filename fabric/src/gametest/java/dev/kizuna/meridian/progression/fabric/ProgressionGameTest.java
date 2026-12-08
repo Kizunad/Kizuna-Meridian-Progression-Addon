@@ -44,6 +44,31 @@ public final class ProgressionGameTest {
         context.succeed();
     }
 
+    @GameTest(maxTicks = DEFAULT_TIMEOUT)
+    public void notesAreNamedNotesAndTextDoesNotHardcodeKeys(GameTestHelper context) throws Exception {
+        // 札记物品名和其他所有地方一样叫《炁脉札记》（走查 D1）；文字里不写死「按 I」（D12）。
+        for (String locale : new String[] {"zh_cn", "en_us"}) {
+            com.google.gson.JsonObject lang;
+            try (var in = ProgressionGameTest.class.getResourceAsStream(
+                    "/assets/meridian_progression/lang/" + locale + ".json")) {
+                lang = com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(in,
+                        java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+            }
+            String name = lang.get("item.meridian_progression.fragment_scroll").getAsString();
+            String screen = lang.get("screen.meridian_progression.scroll").getAsString();
+            context.assertTrue(name.equals(screen.replace("《", "").replace("》", "")),
+                    locale + " 札记物品名「" + name + "」和阅读画面的「" + screen + "」对不上");
+            for (var entry : lang.entrySet()) {
+                String text = entry.getValue().getAsString();
+                context.assertTrue(!text.matches("(?s).*(按 ?I[^a-zA-Z]|[Pp]ress I\\b).*"),
+                        locale + " " + entry.getKey() + " 写死了 I 键：" + text);
+            }
+            context.assertTrue(lang.has("message.meridian_progression.inner_vision_pending"),
+                    locale + " 缺少内观待札记的提示");
+        }
+        context.succeed();
+    }
+
     private static void verifyLoot(GameTestHelper context, Item scroll, Set<Identifier> tables) {
         // 从真正加载的箱子表生成掉落，固定种子范围确保用例可重现。
         var world = context.getLevel();

@@ -3,6 +3,7 @@ package dev.kizuna.meridian.progression.fabric;
 import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.kizuna.meridian.origin.fabric.Origins;
+import dev.kizuna.meridian.progression.pb.ProgressionMessages.ScrollKind;
 import dev.kizuna.meridian.technique.fabric.testing.RecordingConnection;
 import dev.kizuna.meridian.technique.fabric.testing.TestPlayers;
 import java.util.ArrayList;
@@ -17,6 +18,9 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.advancements.AdvancementHolder;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.KeybindContents;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerPlayer;
@@ -27,7 +31,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 
 /**
- * 出身标配：选定出身就给内观残卷、聚气残卷各一本；每个出身都给，重选、重登不重复给，背包满时掉在脚下；
+ * 出身标配：选定出身就给《炁脉札记》、内观残卷、聚气残卷各一本（札记 12-04 用户定并入标配）；每个出身都给，重选、重登不重复给，背包满时掉在脚下；
  * 老存档（已选出身、标配进度没完成）进服补一次，内观和聚气都已读过的不补。
  * 测试跑在完整装配里，出身取自数据包里的全部正式出身（剧情的三个），以后新加的也在其中。
  */
@@ -64,12 +68,15 @@ public final class ProgressionStarterScrollsGameTest {
         login(context, id, first -> {
             choose(context, first, origin);
             expectScrolls(context, first.player, 1, origin + " 选定后");
+            expectNotes(context, first.player, 1, origin + " 选定后");
             context.assertTrue(done(context, first.player), origin + " 选定后标配进度没完成");
             choose(context, first, origin);
             expectScrolls(context, first.player, 1, origin + " 再定一次后");
+            expectNotes(context, first.player, 1, origin + " 再定一次后");
             first.close();
             context.runAfterDelay(RELOG_GAP_TICKS, () -> login(context, id, second -> {
                 expectScrolls(context, second.player, 1, origin + " 重登后");
+                expectNotes(context, second.player, 1, origin + " 重登后");
                 second.close();
                 nextOrigin(context, origins, index + 1);
             }));
@@ -88,7 +95,8 @@ public final class ProgressionStarterScrollsGameTest {
             expectScrolls(context, fixture.player, 0, "背包满时");
             var dropped = context.getLevel().getEntitiesOfClass(ItemEntity.class,
                     fixture.player.getBoundingBox().inflate(PICKUP_REACH));
-            for (Item scroll : List.of(ProgressionItems.INNER_VISION_SCROLL, ProgressionItems.GATHERING_SCROLL)) {
+            for (Item scroll : List.of(ProgressionItems.SCROLL, ProgressionItems.INNER_VISION_SCROLL,
+                    ProgressionItems.GATHERING_SCROLL)) {
                 long count = dropped.stream().filter(item -> item.getItem().is(scroll)).count();
                 context.assertTrue(count == 1, "脚下的 " + scroll + " 不是一本：" + count);
             }
@@ -147,6 +155,120 @@ public final class ProgressionStarterScrollsGameTest {
         });
     }
 
+    @GameTest(maxTicks = TIMEOUT)
+    public void starterNotesOpenCultivation(GameTestHelper context) {
+        // 开局背包里的札记右键读过，修炼页就开；聊天栏的提示带玩家实际绑定的工作台键，不写死「按 I」。
+        login(context, UUID.randomUUID(), fixture -> {
+            choose(context, fixture, Origins.all().keySet().iterator().next());
+            var player = fixture.player;
+            context.assertTrue(!ProgressionFabric.progress(player).getQiNotesRead(), "还没读就开了修炼页");
+            read(player, ScrollKind.QI_NOTES);
+            context.assertTrue(ProgressionFabric.progress(player).getQiNotesRead(), "读了札记修炼页没开");
+            var message = chat(context, fixture, "message.meridian_progression.unlocked");
+            context.assertTrue(!message.overlay(), "札记读完的提示没进聊天栏");
+            var args = ((TranslatableContents) message.content().getContents()).getArgs();
+            context.assertTrue(args.length == 1 && args[0] instanceof Component key
+                            && key.getContents() instanceof KeybindContents bind
+                            && bind.getName().equals("key.kizuna_inventory_ui.workspace"),
+                    "札记读完的提示没有带工作台的按键");
+            fixture.close();
+            context.succeed();
+        });
+    }
+
+    @GameTest(maxTicks = TIMEOUT)
+    public void innerVisionBeforeNotesSaysNotesAreStillNeeded(GameTestHelper context) {
+        // 先读内观、还没读札记：不能报「已解锁」，要说还缺札记，而且发在聊天栏，不在动作栏闪一下（走查 D2）。
+        login(context, UUID.randomUUID(), fixture -> {
+            choose(context, fixture, Origins.all().keySet().iterator().next());
+            read(fixture.player, ScrollKind.INNER_VISION);
+            context.assertTrue(fixture.connection.packets().stream()
+                    .noneMatch(packet -> packet instanceof ClientboundSystemChatPacket chat
+                            && key(chat).equals("message.meridian_progression.inner_vision_unlocked")),
+                    "没读札记就报了内观已解锁");
+            var pending = chat(context, fixture, "message.meridian_progression.inner_vision_pending");
+            context.assertTrue(!pending.overlay(), "内观提示还在动作栏");
+            read(fixture.player, ScrollKind.QI_NOTES);
+            fixture.close();
+            context.succeed();
+        });
+    }
+
+    @GameTest(maxTicks = TIMEOUT)
+    public void oldSaveWithoutNotesGetsNotesOnceOnJoin(GameTestHelper context) {
+        // 札记并进标配以前选过出身的老存档：进服补一本札记，再进服不再补；内观、聚气不重发。
+        UUID id = UUID.randomUUID();
+        login(context, id, first -> {
+            choose(context, first, Origins.all().keySet().iterator().next());
+            var player = first.player;
+            var holder = notesAdvancement(context);
+            for (String criterion : player.getAdvancements().getOrStartProgress(holder).getCompletedCriteria()) {
+                player.getAdvancements().revoke(holder, criterion);
+            }
+            player.getInventory().clearContent();
+            first.close();
+            context.runAfterDelay(RELOG_GAP_TICKS, () -> login(context, id, second -> {
+                expectNotes(context, second.player, 1, "老存档进服后");
+                expectScrolls(context, second.player, 0, "老存档进服后");
+                second.close();
+                context.runAfterDelay(RELOG_GAP_TICKS, () -> login(context, id, third -> {
+                    expectNotes(context, third.player, 1, "补发后再进服");
+                    third.close();
+                    context.succeed();
+                }));
+            }));
+        });
+    }
+
+    @GameTest(maxTicks = TIMEOUT)
+    public void oldSaveThatReadNotesGetsNoNotes(GameTestHelper context) {
+        // 老存档里札记已经读过：不补札记。
+        UUID id = UUID.randomUUID();
+        login(context, id, first -> {
+            choose(context, first, Origins.all().keySet().iterator().next());
+            var player = first.player;
+            read(player, ScrollKind.QI_NOTES);
+            var holder = notesAdvancement(context);
+            for (String criterion : player.getAdvancements().getOrStartProgress(holder).getCompletedCriteria()) {
+                player.getAdvancements().revoke(holder, criterion);
+            }
+            player.getInventory().clearContent();
+            first.close();
+            context.runAfterDelay(RELOG_GAP_TICKS, () -> login(context, id, second -> {
+                expectNotes(context, second.player, 0, "读过札记的老存档进服后");
+                second.close();
+                context.succeed();
+            }));
+        });
+    }
+
+    /** 照右键的解锁和提示读一卷（测试玩家没有模块握手，右键本身只会得到「等待连接」）。 */
+    private static void read(ServerPlayer player, ScrollKind scroll) {
+        ProgressionFabric.readWithoutScreen(player, scroll);
+    }
+
+    private static ClientboundSystemChatPacket chat(GameTestHelper context, TestPlayer fixture, String key) {
+        // 失败要走 GameTest 的断言异常；普通 AssertionError 会把整个测试服务器弄崩。
+        var chats = fixture.connection.packets().stream()
+                .filter(ClientboundSystemChatPacket.class::isInstance).map(ClientboundSystemChatPacket.class::cast)
+                .toList();
+        return chats.stream().filter(chat -> key(chat).equals(key)).reduce((first, second) -> second)
+                .orElseThrow(() -> context.assertionException(Component.literal("没收到提示 " + key + "，收到的："
+                        + chats.stream().map(ProgressionStarterScrollsGameTest::key).toList())));
+    }
+
+    private static String key(ClientboundSystemChatPacket chat) {
+        return chat.content().getContents() instanceof TranslatableContents translatable ? translatable.getKey() : "";
+    }
+
+    private static AdvancementHolder notesAdvancement(GameTestHelper context) {
+        AdvancementHolder holder = context.getLevel().getServer().getAdvancements().get(StarterScrolls.NOTES_ADVANCEMENT);
+        if (holder == null) {
+            throw context.assertionException(Component.literal("札记标配进度没有加载：" + StarterScrolls.NOTES_ADVANCEMENT));
+        }
+        return holder;
+    }
+
     /** 造一个老存档：选定出身，再撤掉标配进度、清空背包，按需把全部残卷记成读过，下线。 */
     private static void oldSave(GameTestHelper context, UUID id, boolean bothRead, Runnable next) {
         login(context, id, first -> {
@@ -200,10 +322,15 @@ public final class ProgressionStarterScrollsGameTest {
                 when + "内观残卷 " + vision + " 本、聚气残卷 " + gathering + " 本，应各 " + count + " 本");
     }
 
+    private static void expectNotes(GameTestHelper context, ServerPlayer player, int count, String when) {
+        int notes = player.getInventory().countItem(ProgressionItems.SCROLL);
+        context.assertTrue(notes == count, when + "《炁脉札记》" + notes + " 本，应 " + count + " 本");
+    }
+
     private static AdvancementHolder advancement(GameTestHelper context) {
         AdvancementHolder holder = context.getLevel().getServer().getAdvancements().get(StarterScrolls.ADVANCEMENT);
         if (holder == null) {
-            throw new AssertionError("标配进度没有加载：" + StarterScrolls.ADVANCEMENT);
+            throw context.assertionException(Component.literal("标配进度没有加载：" + StarterScrolls.ADVANCEMENT));
         }
         return holder;
     }

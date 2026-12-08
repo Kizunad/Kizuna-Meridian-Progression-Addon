@@ -1,0 +1,12 @@
+{
+  "criteria": {
+    "chosen": {
+      "trigger": "meridian_origin:chosen"
+    }
+  },
+  "rewards": {
+    "loot": [
+      "meridian_progression:starter_notes"
+    ]
+  }
+}
