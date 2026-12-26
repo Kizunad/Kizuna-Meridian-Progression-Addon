@@ -6,7 +6,7 @@
 
 [内观正文](../../shared/src/main/resources/meridian_progression/inner-vision.txt)依次讲述闭目返照、察看皮肉、筋骨脏腑及经脉气行；内观是只读检视，不代替治疗或开脉。背景为靛蓝卷边和浅色纸面，物品为蓝带折角纸页。
 
-内观正文 SHA-256：`5a29a076a61d0b063df70d1e417e3a3d05bdd3f085d58de3d80d0450af878998`。
+内观正文 SHA-256：`c5998c1739c0c11de848902f209a8d43fcf66328a8f8d4eeb5646f2a006d506c`。
 
 创造模式打开本模组的「修炼 / Cultivation」页，图标为残卷，条目恰好依次为残卷、内观残卷、聚气残卷、中焦残卷、真炁残卷。也可开作弊后输入：
 
