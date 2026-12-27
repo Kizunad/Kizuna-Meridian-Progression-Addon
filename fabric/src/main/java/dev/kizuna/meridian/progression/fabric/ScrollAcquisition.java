@@ -12,8 +12,9 @@ import net.minecraft.world.level.storage.loot.LootPool;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.entries.LootItem;
 import net.minecraft.world.level.storage.loot.predicates.LootItemRandomChanceCondition;
-import java.util.Set;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /** 首轮占位概率；箱子每表独立抽一次，骷髅只在原版生成初始化时抽一次。 */
 public final class ScrollAcquisition {
@@ -21,7 +22,6 @@ public final class ScrollAcquisition {
     public static final float SKELETON_SCROLL_CHANCE = 0.03f;
     public static final float GUARANTEED_DROP_CHANCE = 2.0f;
     public static final float GATHERING_CHEST_CHANCE = 0.12f;
-    public static final float MIDDLE_JIAO_CHEST_CHANCE = 0.12f;
     public static final float INNER_VISION_CHEST_CHANCE = 0.12f;
     public static final float TRUE_QI_CHEST_CHANCE = 0.12f;
     private static final List<Item> SKELETON_SCROLLS = List.of(
@@ -29,9 +29,20 @@ public final class ScrollAcquisition {
     public static final Set<Identifier> GATHERING_LOOT_TABLES = Set.of(
             Identifier.fromNamespaceAndPath("minecraft", "chests/simple_dungeon"),
             Identifier.fromNamespaceAndPath("minecraft", "chests/abandoned_mineshaft"));
-    public static final Set<Identifier> MIDDLE_JIAO_LOOT_TABLES = Set.of(
-            Identifier.fromNamespaceAndPath("minecraft", "chests/desert_pyramid"),
-            Identifier.fromNamespaceAndPath("minecraft", "chests/jungle_temple"));
+    /**
+     * 中焦残卷是进真炁的必经一卷，来路要多：各处古旧结构的箱子都可能有，每口箱各抽一次。
+     * 两种神殿最高；一处只有一两口箱的给两成，一处有许多口箱的（矿井、远古城市）给一成。
+     */
+    public static final Map<Identifier, Float> MIDDLE_JIAO_CHANCES = Map.of(
+            Identifier.fromNamespaceAndPath("minecraft", "chests/desert_pyramid"), 0.25f,
+            Identifier.fromNamespaceAndPath("minecraft", "chests/jungle_temple"), 0.25f,
+            Identifier.fromNamespaceAndPath("minecraft", "chests/stronghold_library"), 0.2f,
+            Identifier.fromNamespaceAndPath("minecraft", "chests/woodland_mansion"), 0.2f,
+            Identifier.fromNamespaceAndPath("minecraft", "chests/pillager_outpost"), 0.2f,
+            Identifier.fromNamespaceAndPath("minecraft", "chests/underwater_ruin_big"), 0.2f,
+            Identifier.fromNamespaceAndPath("minecraft", "chests/shipwreck_treasure"), 0.2f,
+            Identifier.fromNamespaceAndPath("minecraft", "chests/ancient_city"), 0.1f,
+            Identifier.fromNamespaceAndPath("minecraft", "chests/abandoned_mineshaft"), 0.1f);
     // 真炁残卷放在掠夺者前哨、林地府邸和要塞书库：这些地方住着修到真炁的生人，或是藏书之处。
     public static final Set<Identifier> TRUE_QI_LOOT_TABLES = Set.of(
             Identifier.fromNamespaceAndPath("minecraft", "chests/pillager_outpost"),
@@ -58,8 +69,8 @@ public final class ScrollAcquisition {
             if (vanilla && GATHERING_LOOT_TABLES.contains(id)) {
                 addScrollPool(table, ProgressionItems.GATHERING_SCROLL, GATHERING_CHEST_CHANCE);
             }
-            if (vanilla && MIDDLE_JIAO_LOOT_TABLES.contains(id)) {
-                addScrollPool(table, ProgressionItems.MIDDLE_JIAO_SCROLL, MIDDLE_JIAO_CHEST_CHANCE);
+            if (vanilla && MIDDLE_JIAO_CHANCES.containsKey(id)) {
+                addScrollPool(table, ProgressionItems.MIDDLE_JIAO_SCROLL, MIDDLE_JIAO_CHANCES.get(id));
             }
             if (vanilla && TRUE_QI_LOOT_TABLES.contains(id)) {
                 addScrollPool(table, ProgressionItems.TRUE_QI_SCROLL, TRUE_QI_CHEST_CHANCE);
