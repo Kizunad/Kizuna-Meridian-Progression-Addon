@@ -31,9 +31,9 @@
 | [聚气残卷](../../shared/src/main/resources/meridian_progression/gathering.txt) | gathering_scroll | 54 | 240800 ms | 60200 ms |
 | [中焦残卷](../../shared/src/main/resources/meridian_progression/middle-jiao.txt) | middle_jiao_scroll | 88 | 359800 ms | 89950 ms |
 
-聚气正文 SHA-256：`e5c0ef0f851ffa86d601228d8da463ef4890d36e0e2b745c454b042a2e307680`。
+聚气正文 SHA-256：`52fa13e2339620c4d9100f9afbc617671d96964d3a35bda9598f67daad0333ea`。
 
-中焦正文 SHA-256：`8f6baae682057597198afbcf1d567356a6b1bb283a29dc43b67d7ce8a20ee9a4`。
+中焦正文 SHA-256：`0bc7b7ad6715b6a1255657d9d68d5632e5a1acdc45f0e074e024eed99852c9dd`。
 
 聚气暂从地牢、废弃矿井箱子取得，目标表集中在 `GATHERING_LOOT_TABLES`，独立概率 `GATHERING_CHEST_CHANCE=0.12f`。中焦残卷是进真炁的必经一卷，来路比别的卷多，各表概率集中在 `MIDDLE_JIAO_CHANCES`，每口箱独立抽一次：
 
